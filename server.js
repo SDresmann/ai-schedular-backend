@@ -8,6 +8,7 @@ import mongoose from 'mongoose';
 import moment from 'moment';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import rateLimit from 'express-rate-limit';
 
 // ----- Load .env BEFORE any imports that rely on it -----
 const __filename = fileURLToPath(import.meta.url);
@@ -37,6 +38,33 @@ import Token from './models/token.models.js';
 import Booking from './models/booking.models.js';
 
 const app = express();
+
+// Render runs behind a proxy/load balancer.
+// This ensures req.ip is interpreted correctly for per-IP limits.
+app.set('trust proxy', 1);
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many requests. Please wait a moment and try again.',
+  },
+});
+
+const submitLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many submissions. Please wait and retry.',
+  },
+});
+
+app.use('/api', apiLimiter);
+app.use('/api/intro-to-ai-payment', submitLimiter);
 
 // ---------------------------------------------------------
 // CORS / middleware
