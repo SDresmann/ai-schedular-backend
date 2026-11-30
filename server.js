@@ -15,22 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '.env') });
 
-// ----- Explicit ENV sanity logs -----
-console.log('[ENV LOADED]');
-console.log('[HubSpot ENV check]', {
-  CLIENT_ID: process.env.CLIENT_ID ? 'OK' : 'MISSING',
-  CLIENT_SECRET: process.env.CLIENT_SECRET ? 'OK' : 'MISSING',
-  REDIRECT_URI: process.env.REDIRECT_URI ? 'OK' : 'MISSING',
-  SECRET_KEY: process.env.SECRET_KEY ? 'OK' : 'MISSING',
-  ATLAS_URI: process.env.ATLAS_URI ? 'OK' : 'MISSING',
-});
-console.log('[Microsoft ENV check]', {
-  MS_CLIENT_ID: process.env.MS_CLIENT_ID ? 'OK' : 'MISSING',
-  MS_CLIENT_SECRET: process.env.MS_CLIENT_SECRET ? 'OK' : 'MISSING',
-  MS_TENANT_ID: process.env.MS_TENANT_ID ? 'OK' : 'MISSING',
-  MS_REDIRECT_URI: process.env.MS_REDIRECT_URI ? 'OK' : 'MISSING',
-  MS_OUTLOOK_USER_EMAIL: process.env.MS_OUTLOOK_USER_EMAIL ? 'OK' : 'MISSING',
-});
+
 
 import microsoftRoutes from './routes/microsoftRoutes.js';
 import { createOutlookEvent } from './services/outlookService.js';
@@ -105,9 +90,7 @@ console.log('[Microsoft ENV bound in server.js]', {
   MS_REDIRECT_URI: MS_REDIRECT_URI ? 'OK' : 'MISSING',
 });
 
-// ---------------------------------------------------------
-// MongoDB
-// ---------------------------------------------------------
+
 mongoose.connect(process.env.ATLAS_URI, {
   useUnifiedTopology: true,
   useNewUrlParser: true,
@@ -116,9 +99,6 @@ mongoose.connection.once('open', () =>
   console.log('MongoDB connected successfully')
 );
 
-// ---------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------
 async function getValidAccessToken() {
   const token = await Token.findOne();
   if (!token) throw new Error('No tokens found in the database');
@@ -266,24 +246,14 @@ async function maybeCreateOutlookEvent({
   dateISO,
   timeLabel,
 }) {
-  console.log('🟢 [maybeCreateOutlookEvent] Invoked');
-  console.log('   ├── Company:       ', company || '(none)');
-  console.log('   ├── Student Name:  ', studentName || '(none)');
-  console.log('   ├── Student Email: ', studentEmail || '(none)');
-  console.log('   ├── Date (ISO):    ', dateISO || '(missing)');
-  console.log('   └── Time Label:    ', timeLabel || '(missing)');
 
   if (!dateISO || !timeLabel) {
-    console.log(
-      '⚠️  [maybeCreateOutlookEvent] Missing required fields — skipping creation.'
-    );
+
     return;
   }
 
   try {
-    console.log(
-      '⏳ [maybeCreateOutlookEvent] Attempting to create Outlook event...'
-    );
+
     const evt = await createOutlookEvent({
       company,
       studentName,
@@ -292,21 +262,7 @@ async function maybeCreateOutlookEvent({
       timeLabel,
     });
 
-    if (evt) {
-      console.log('✅ [maybeCreateOutlookEvent] Outlook event successfully created:');
-      console.log('   ├── ID:       ', evt.id || '(none)');
-      console.log('   ├── Subject:  ', evt.subject || '(none)');
-      console.log('   ├── Start:    ', evt.start?.dateTime || evt.start || '(none)');
-      console.log('   ├── End:      ', evt.end?.dateTime || evt.end || '(none)');
-      console.log(
-        '   └── Location: ',
-        evt.location?.displayName || '(none)'
-      );
-    } else {
-      console.log(
-        '⚠️  [maybeCreateOutlookEvent] No event object returned from createOutlookEvent()'
-      );
-    }
+
 
     return evt;
   } catch (e) {
@@ -341,25 +297,21 @@ app.post('/api/intro-to-ai-payment', async (req, res) => {
     recaptchaToken,
   } = req.body;
 
-  console.log('📥 Received Request Body:', {
-    firstName,
-    lastName,
-    email,
-    yourCompany,
-    time,
-    time2,
-    time3,
-    classDate,
-    classDate2,
-    classDate3,
-  });
-
   try {
     const recaptchaValid = await verifyRecaptcha(recaptchaToken);
     if (!recaptchaValid) {
       return res.status(400).send({ message: 'Invalid reCAPTCHA token' });
     }
-    console.log('✅ reCAPTCHA validation passed.');
+
+    const earliestClassDate = moment.utc('2027-01-25', 'YYYY-MM-DD');
+    const tooEarly = [classDate, classDate2, classDate3]
+      .filter(Boolean)
+      .some((iso) => moment.utc(iso, 'YYYY-MM-DD').isBefore(earliestClassDate));
+    if (tooEarly) {
+      return res.status(400).send({
+        message: 'Classes are not available before January 25.',
+      });
+    }
 
     // HubSpot requires midnight UTC timestamps
     const hub1 = classDate
@@ -372,12 +324,6 @@ app.post('/api/intro-to-ai-payment', async (req, res) => {
       ? moment.utc(classDate3, 'YYYY-MM-DD').startOf('day').valueOf()
       : null;
 
-    console.log('📌 HubSpot Formatted Dates (UTC ms):', hub1, hub2, hub3);
-    console.log('📌 HubSpot Dates ISO:', {
-      hub1: hub1 ? moment.utc(hub1).toISOString() : null,
-      hub2: hub2 ? moment.utc(hub2).toISOString() : null,
-      hub3: hub3 ? moment.utc(hub3).toISOString() : null,
-    });
 
     const mongo1 = classDate ? moment(classDate).format('MM/DD/YYYY') : null;
     const mongo2 = classDate2 ? moment(classDate2).format('MM/DD/YYYY') : null;
@@ -434,7 +380,7 @@ app.post('/api/intro-to-ai-payment', async (req, res) => {
       await Booking.create({ email, date: mongo2, timeSlot: time2 });
     if (mongo3 && time3)
       await Booking.create({ email, date: mongo3, timeSlot: time3 });
-    console.log('✅ Saved bookings to MongoDB');
+
 
     // Create Outlook events (subject/body handled in outlookService.js)
     const studentName = `${firstName ?? ''} ${lastName ?? ''}`.trim();
@@ -477,11 +423,7 @@ app.post('/api/intro-to-ai-payment', async (req, res) => {
   }
 });
 
-// ---------------------------------------------------------
-// TEST route: create Outlook event without frontend
-// ---------------------------------------------------------
-// POST http://localhost:5000/api/test-outlook
-// body: { "dateISO": "2025-12-01", "timeLabel": "2pm-5pm EST/1pm-4pm CST", "company": "ACME", "email": "" }
+
 app.post('/api/test-outlook', async (req, res) => {
   try {
     const { dateISO, timeLabel, company, email } = req.body || {};
