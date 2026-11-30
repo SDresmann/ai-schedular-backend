@@ -304,12 +304,16 @@ app.post('/api/intro-to-ai-payment', async (req, res) => {
     }
 
     const earliestClassDate = moment.utc('2027-01-25', 'YYYY-MM-DD');
-    const tooEarly = [classDate, classDate2, classDate3]
+    const latestClassDate = moment.utc('2027-04-30', 'YYYY-MM-DD');
+    const outsideWindow = [classDate, classDate2, classDate3]
       .filter(Boolean)
-      .some((iso) => moment.utc(iso, 'YYYY-MM-DD').isBefore(earliestClassDate));
-    if (tooEarly) {
+      .some((iso) => {
+        const day = moment.utc(iso, 'YYYY-MM-DD');
+        return day.isBefore(earliestClassDate) || day.isAfter(latestClassDate);
+      });
+    if (outsideWindow) {
       return res.status(400).send({
-        message: 'Classes are not available before January 25.',
+        message: 'Classes are only available from January 25 through April 30.',
       });
     }
 
